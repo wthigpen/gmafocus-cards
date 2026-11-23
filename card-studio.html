@@ -837,7 +837,7 @@ function art(){ render(artX,null,{scale:1.5,foil:false,cut:true}); return artC; 
 
 const cv=$("#cv"), ctx=cv.getContext("2d"), card=$("#card"), foilFx=$("#foilFx");
 const small=document.createElement("canvas"); small.width=250; small.height=350; const sx=small.getContext("2d");
-let raf=0, thumbT=0, lastFoil="";
+let raf=0, thumbT=0, lastFoil="", foilTC=null;
 function schedule(){ cancelAnimationFrame(raf); raf=requestAnimationFrame(draw); clearTimeout(thumbT); thumbT=setTimeout(thumbs,350); }
 function draw(){
   const mask=render(ctx);
@@ -850,7 +850,7 @@ function draw(){
     if(S.foil==="none"){ foilFx.style.display="none"; }
     else {
       foilFx.style.display="";
-      const tc=document.createElement("canvas"); tc.width=300; tc.height=420; tc.getContext("2d").drawImage(texture(S.foil),0,0,300,420);
+      const tc=foilTC||(foilTC=Object.assign(document.createElement("canvas"),{width:300,height:420})); tc.getContext("2d").clearRect(0,0,300,420); tc.getContext("2d").drawImage(texture(S.foil),0,0,300,420);
       foilFx.style.backgroundImage=`url(${tc.toDataURL("image/jpeg",.8)}), repeating-linear-gradient(115deg,#ff0080 0%,#ffbf00 6%,#3cff8f 12%,#00c8ff 18%,#a64dff 24%,#ff0080 30%)`;
     }
   }
@@ -860,8 +860,10 @@ function draw(){
   printInfo();
   dispatchEvent(new CustomEvent("gmacard:change"));
 }
+let thumbOff=null, thumbOx=null;
 function thumbs(){
-  const off=document.createElement("canvas"); off.width=W; off.height=H; const ox=off.getContext("2d");
+  if(!thumbOff){ thumbOff=document.createElement("canvas"); thumbOff.width=W; thumbOff.height=H; thumbOx=thumbOff.getContext("2d"); }
+  const off=thumbOff, ox=thumbOx;
   document.querySelectorAll("#frames canvas").forEach(t=>{ render(ox,t.dataset.f); const k=t.getContext("2d"); k.clearRect(0,0,t.width,t.height); k.drawImage(off,0,0,t.width,t.height); });
   render(ctx);
 }
@@ -1156,6 +1158,8 @@ if(VIEW_ID){
 /* ---------- boot ---------- */
 const fontsReady = document.fonts ? Promise.race([Promise.all([document.fonts.load(F(800,40,true)),document.fonts.load(F(800,40)),document.fonts.load(F(600,40)),document.fonts.load(I(700,20)),document.fonts.load(I(500,20)),document.fonts.load(SERIF(500,20)),document.fonts.load(SERIF(700,20)),document.fonts.load(SERIF(500,20,true)),document.fonts.load(F(700,20))]),new Promise(r=>setTimeout(r,2500))]) : Promise.resolve();
 schedule(); fontsReady.then(()=>{ schedule(); thumbs(); }); tilt(.5,.5); idle();
+// Chrome wipes every GPU-backed canvas when its GPU process resets (the 3D foil can trigger this). Redraw when they come back.
+document.addEventListener("contextrestored", ()=>{ for(const k in TEX) delete TEX[k]; lastFoil=""; schedule(); thumbs(); }, true);
 function setFoil(v){ if(!FOILS.some(f=>f[0]===v)) return; S.foil=v; document.querySelectorAll("[data-seg=foil] button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===v))); save(); schedule(); }
 window.GMACardStudio = { cardData, loadCard, QUEUE:()=>QUEUE, setRoster, parseCSV, applyRoster, loadFile, state:()=>S, art, buildSheet, saveBlob:save2, slug, setFoil, FOILS };
 })();
@@ -1175,7 +1179,7 @@ const HOLO = {
   galaxy:["nebula",{}], sparkle:["sparkle",{}], hologram:["volume",{}], none:["prism",{}]
 };
 const PREF = "gmafocus-card-studio-3d";
-const pref = () => { try { return localStorage.getItem(PREF) !== "off"; } catch(e) { return true; } };
+const pref = () => { try { return localStorage.getItem(PREF) === "on"; } catch(e) { return false; } };
 const setPref = v => { try { localStorage.setItem(PREF, v ? "on" : "off"); } catch(e) {} };
 
 let gl3 = null;
@@ -1185,6 +1189,8 @@ async function start() {
   const { Holo, MATERIAL_PARAMS, SCENE_PARAMS } = await import("holospot");
   const canvas = document.createElement("canvas"); canvas.id = "gl"; stage.appendChild(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  // If the GPU drops the context (phones under memory pressure, driver resets), show the 2D card again
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); fail(new Error("WebGL context lost")); canvas.remove(); });
   renderer.setClearColor(0x000000, 0);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
@@ -1333,7 +1339,8 @@ async function start() {
 function fail(e) {
   console.warn("3D foil unavailable:", e);
   if (gl3) gl3.off();
-  gl3 = null; wrap.hidden = true; status.textContent = "";
+  gl3 = null; stage.classList.remove("gl"); box.checked = false; setPref(false);
+  status.textContent = "3D foil stopped on this device, so the flat preview is showing.";
 }
 async function enable() {
   try {
