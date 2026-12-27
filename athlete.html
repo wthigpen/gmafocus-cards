@@ -45,6 +45,7 @@ a{color:inherit}
 section.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
 section.box h2{font-size:24px;margin:0 0 10px;line-height:1}
 .video{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+.video.vert{aspect-ratio:9/15;max-width:400px;margin:0 auto;background:#fff}
 .video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .stat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
@@ -142,6 +143,7 @@ function embed(u){
   let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/.exec(u);
   if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0`;
   m = /vimeo\.com\/(\d+)/.exec(u); if (m) return `https://player.vimeo.com/video/${m[1]}`;
+  m = /instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/.exec(u); if (m) return `https://www.instagram.com/reel/${m[1]}/embed`;
   return "";
 }
 function pageUrl(){ let base = location.href.split(/[?#]/)[0]; try { if (window.top !== window) base = window.top.location.href.split(/[?#]/)[0]; } catch (_) {} return base; }
@@ -180,7 +182,7 @@ function profile(a){
   <div class="grid2">
     <div>
       ${vid || vidLink || hudl ? `<section class="box"><h2 class="cond">Highlights</h2>
-        ${vid ? `<div class="video noprint"><iframe src="${esc(vid)}" title="${esc(a.name)} highlights" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : ""}
+        ${vid ? `<div class="video noprint${/instagram\.com/.test(vid) ? " vert" : ""}"><iframe src="${esc(vid)}" title="${esc(a.name)} highlights" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : ""}
         <div class="row" style="margin-top:${vid ? 10 : 0}px">${vidLink ? `<a class="btn" href="${esc(vidLink)}" target="_blank" rel="noopener">▶ Watch highlights</a>` : ""}${hudl ? `<a class="btn ghost" href="${esc(hudl)}" target="_blank" rel="noopener">Hudl profile</a>` : ""}</div>
         <p class="printonly">Highlights: ${esc(vidLink || hudl)}</p></section>` : ""}
       ${stats.length ? `<section class="box"><h2 class="cond">Season stats</h2><div class="stats">${stats.map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><small>${esc(k)}</small></div>`).join("")}</div></section>` : ""}
